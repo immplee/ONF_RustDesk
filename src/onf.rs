@@ -14,6 +14,12 @@ const CONN_TYPE: &str = if cfg!(target_os = "macos") {
 /// Upstream uses 0-5 and ignores the rest, so an official peer does nothing.
 pub const MOUSE_TYPE_DRAG_OUT: i32 = 6;
 
+/// How many times copied files have been announced to the peer.
+/// A drop waits for this before it pastes.
+#[cfg(target_os = "macos")]
+pub static FILES_ANNOUNCED: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 pub fn apply_defaults() {
     config::HARD_SETTINGS
         .write()
@@ -24,6 +30,10 @@ pub fn apply_defaults() {
         .write()
         .unwrap()
         .insert(keys::OPTION_ENABLE_CHECK_UPDATE.to_owned(), "N".to_owned());
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_ALLOW_AUTO_UPDATE.to_owned(), "N".to_owned());
     #[cfg(target_os = "macos")]
     config::DEFAULT_DISPLAY_SETTINGS
         .write()
@@ -167,6 +177,14 @@ mod tests {
         apply_defaults();
         assert_eq!(config::is_outgoing_only(), cfg!(target_os = "macos"));
         assert_eq!(config::is_incoming_only(), !cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn onf_auto_update_cannot_be_turned_on() {
+        apply_defaults();
+        let key = keys::OPTION_ALLOW_AUTO_UPDATE;
+        config::Config::set_option(key.to_owned(), "Y".to_owned());
+        assert!(!config::Config::get_bool_option(key));
     }
 
     #[cfg(target_os = "macos")]

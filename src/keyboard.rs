@@ -1690,6 +1690,13 @@ pub mod input_source {
             );
             return;
         }
+        // ONF: a first run without the permission saved source 2 above, and only
+        // source 1 has the Hangul key and Command+Tab.
+        #[cfg(target_os = "macos")]
+        set_local_option(
+            CONFIG_OPTION_INPUT_SOURCE.to_string(),
+            CONFIG_INPUT_SOURCE_1.to_string(),
+        );
         let cur_input_source = get_cur_session_input_source();
         if cur_input_source == CONFIG_INPUT_SOURCE_1 {
             super::IS_RDEV_ENABLED.store(true, super::Ordering::SeqCst);

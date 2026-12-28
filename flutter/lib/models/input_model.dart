@@ -1856,9 +1856,20 @@ class InputModel {
         paths.isEmpty) {
       return;
     }
+    announced() => bind.mainGetCommonSync(key: 'onf-files-announced');
+    final before = announced();
     await kMacOSPermChannel.invokeMethod('onfCopyFiles', paths);
-    // The peer has to learn about the new clipboard before it can paste.
-    await Future.delayed(const Duration(milliseconds: 800));
+    // Until the peer knows the new files, a paste would insert its old clipboard.
+    // A large folder takes a while, and with file copy turned off it never happens.
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (announced() == before) {
+      if (DateTime.now().isAfter(deadline)) {
+        showToast('파일을 보내지 못했어요. 「파일 복사 및 붙여넣기 허용」이 켜져 있는지 확인하세요.');
+        return;
+      }
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+    await Future.delayed(const Duration(milliseconds: 500));
     for (final type in [_kMouseEventMove, _kMouseEventDown, _kMouseEventUp]) {
       handleMouse({
         'type': type,

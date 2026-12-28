@@ -174,7 +174,12 @@ class MainFlutterWindow: NSWindow {
             // DesktopLifecyclePlugin.register(with: controller.registrar(forPlugin: "DesktopLifecyclePlugin"))
             // Note: copy below from above RegisterGeneratedPlugins
             self.setMethodHandler(registrar: controller.registrar(forPlugin: "RustDeskPlugin"))
+            // ONF: desktop_drop 0.4 attaches its drop view to the app's main window, whichever window asks.
+            let app = NSApp.delegate as? FlutterAppDelegate
+            let mainWindow = app?.mainFlutterWindow
+            app?.mainFlutterWindow = controller.view.window
             DesktopDropPlugin.register(with: controller.registrar(forPlugin: "DesktopDropPlugin"))
+            app?.mainFlutterWindow = mainWindow
             DeviceInfoPlusMacosPlugin.register(with: controller.registrar(forPlugin: "DeviceInfoPlusMacosPlugin"))
             FlutterCustomCursorPlugin.register(with: controller.registrar(forPlugin: "FlutterCustomCursorPlugin"))
             FPPPackageInfoPlusPlugin.register(with: controller.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))

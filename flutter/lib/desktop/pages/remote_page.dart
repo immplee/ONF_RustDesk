@@ -762,9 +762,13 @@ class _RemotePageState extends State<RemotePage>
                   inputModel: _ffi.inputModel,
                   child: DropTarget(
                     enable: isMacOS,
-                    onDragDone: (detail) => _ffi.inputModel.dropFiles(
-                        detail.files.map((f) => f.path).toList(),
-                        detail.globalPosition),
+                    onDragDone: (detail) {
+                      // Hidden tabs are told about the drop too.
+                      if (!_isSelectedTab) return;
+                      _ffi.inputModel.dropFiles(
+                          detail.files.map((f) => f.path).toList(),
+                          detail.globalPosition);
+                    },
                     child: getBodyForDesktop(context),
                   ))),
           Stack(

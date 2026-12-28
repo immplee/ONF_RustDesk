@@ -2086,6 +2086,9 @@ impl ClientClipboardHandler {
                                     unix_file_clip::get_format_list(),
                                 );
                                 self.send_msg(msg, true);
+                                #[cfg(target_os = "macos")]
+                                crate::onf::FILES_ANNOUNCED
+                                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                             }
                             Err(e) => {
                                 log::error!("Failed to sync clipboard files: {}", e);
