@@ -2,6 +2,11 @@ name: ONF build (macOS arm64 + Windows x64)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [both, mac, windows]
+        default: both
   push:
     branches: [onf]
     paths-ignore: ["docs/**", "README.md"]
@@ -10,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: onf-build-${{ github.ref }}
+  group: onf-build-${{ github.ref }}-${{ inputs.target || 'both' }}
   cancel-in-progress: true
 
 jobs:
@@ -21,3 +26,4 @@ jobs:
       upload-artifact: true
       upload-tag: "onf-latest"
       onf-only: true
+      onf-target: ${{ inputs.target || 'both' }}

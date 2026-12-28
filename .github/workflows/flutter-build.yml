@@ -16,6 +16,10 @@ on:
       onf-only:
         type: boolean
         default: false
+      # ONF: both, mac or windows
+      onf-target:
+        type: string
+        default: both
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -188,6 +192,7 @@ jobs:
       target_version: Windows10
 
   build-for-windows-flutter:
+    if: ${{ inputs.onf-target != 'mac' }}
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
@@ -981,6 +986,10 @@ jobs:
 
 
   build-for-macOS:
+    if: ${{ inputs.onf-target != 'windows' }}
+    # ONF: macos-26 runners were never assigned; macos-15 carries the same Xcode.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
@@ -990,7 +999,7 @@ jobs:
         job:
           - {
               target: aarch64-apple-darwin,
-              os: macos-26,
+              os: macos-15,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
@@ -1049,7 +1058,8 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          # No llvm: bindgen uses the one in Xcode (upstream f73f58cc).
+          brew install create-dmg
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
