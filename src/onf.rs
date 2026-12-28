@@ -1,7 +1,8 @@
 //! What the ONF build adds to RustDesk. Upstream files only call into this one.
 //! The macOS app can only start connections; the Windows app can only accept them.
 
-use hbb_common::config::{self, keys};
+use base::config::keys;
+use hbb_common::config;
 
 const CONN_TYPE: &str = if cfg!(target_os = "macos") {
     "outgoing"
