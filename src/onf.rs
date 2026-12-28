@@ -39,6 +39,12 @@ pub fn apply_defaults() {
         .write()
         .unwrap()
         .insert("allow_swap_key".to_owned(), "Y".to_owned());
+    // Nothing can connect to this app, so switching sides would only end the session.
+    #[cfg(target_os = "macos")]
+    config::BUILTIN_SETTINGS.write().unwrap().insert(
+        keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES.to_owned(),
+        "Y".to_owned(),
+    );
 }
 
 /// The window the left button last went down on, where a file drag would come from.

@@ -1,0 +1,39 @@
+name: ONF Windows check
+# Installs the released Windows app on a clean machine and takes pictures of it.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Install, open and probe
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          function Shot($n) { $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height
+            [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save("$pwd\$n.png") }
+          gh release download onf-latest -R $env:GITHUB_REPOSITORY -p '*x86_64.exe'
+          $setup = (Get-Item *.exe).FullName; "setup: $setup $((Get-FileHash $setup).Hash)"
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Process $setup; Start-Sleep 20; Shot '1-portable'
+          Get-Process rustdesk* -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process $setup '--silent-install'; Start-Sleep 35
+          $exe = "$env:ProgramFiles\RustDesk\rustdesk.exe"
+          "installed: $(Test-Path $exe)  service: $((Get-Service RustDesk -ErrorAction SilentlyContinue).Status)"
+          function Cli { $p = Start-Process $exe $args -PassThru -Wait -NoNewWindow -RedirectStandardOutput out.txt; (Get-Content out.txt -Raw) }
+          Cli '--option' 'allow-auto-update' 'Y' | Out-Null; Start-Sleep 2
+          "allow-auto-update after setting Y: [$((Cli '--option' 'allow-auto-update'))]"
+          Start-Process $exe; Start-Sleep 12; Shot '2-installed'
+          Start-Process $exe '--connect 123456789'; Start-Sleep 12; Shot '3-connect-out'
+          Get-ChildItem "$env:APPDATA\RustDesk\log" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern 'panic|incoming only|Incoming only' | Select-Object -First 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-check
+          path: "*.png"
+          retention-days: 3
