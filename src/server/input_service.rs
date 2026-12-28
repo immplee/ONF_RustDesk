@@ -1412,6 +1412,19 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
             }
             _ => {}
         },
+        // Hand a file drag over to the Mac: cancel it here and copy the selection instead.
+        #[cfg(windows)]
+        crate::onf::MOUSE_TYPE_DRAG_OUT => {
+            if crate::onf::is_drag_and_drop_active() {
+                const VK_C: u16 = 0x43;
+                en.key_click(Key::Escape);
+                // The source window only takes keys again after its drag loop ends.
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                en.key_down(Key::Control).ok();
+                en.key_click(Key::Raw(VK_C));
+                en.key_up(Key::Control);
+            }
+        }
         MOUSE_TYPE_WHEEL | MOUSE_TYPE_TRACKPAD => {
             #[allow(unused_mut)]
             let mut x = -evt.x;

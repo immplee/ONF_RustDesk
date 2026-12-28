@@ -2074,6 +2074,7 @@ pub fn session_send_mouse(session_id: SessionID, msg: String) {
                 "wheel" => MOUSE_TYPE_WHEEL,
                 "trackpad" => MOUSE_TYPE_TRACKPAD,
                 "move_relative" => MOUSE_TYPE_MOVE_RELATIVE,
+                "drag_out" => crate::onf::MOUSE_TYPE_DRAG_OUT,
                 _ => 0,
             };
         }

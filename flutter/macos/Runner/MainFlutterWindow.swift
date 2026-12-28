@@ -1,5 +1,6 @@
 import Cocoa
 import AVFoundation
+import Carbon
 import FlutterMacOS
 import desktop_multi_window
 // import bitsdojo_window_macos
@@ -35,6 +36,105 @@ class RelativeMouseState {
     private init() {}
 }
 
+// ONF: exported by src/onf.rs
+@_silgen_name("onf_input_source_changed")
+func onf_input_source_changed()
+
+/// ONF: tells Rust when the user switches between Korean and English,
+/// whichever key they use for it (Caps Lock does not reach apps reliably).
+final class OnfInputSource {
+    static let shared = OnfInputSource()
+    private var korean = OnfInputSource.isKorean()
+    private var windowActivated = Date.distantPast
+
+    private static func isKorean() -> Bool {
+        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else {
+            return false
+        }
+        return (Unmanaged<CFString>.fromOpaque(id).takeUnretainedValue() as String)
+            .contains("inputmethod.Korean")
+    }
+
+    func start() {
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.windowActivated = Date() }
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil, queue: .main
+        ) { [weak self] _ in self?.changed() }
+    }
+
+    private func changed() {
+        // One switch can be announced more than once.
+        let now = OnfInputSource.isKorean()
+        if now == korean { return }
+        korean = now
+        // macOS restores each window's own input source when it comes to the front.
+        if Date().timeIntervalSince(windowActivated) < 0.5 { return }
+        onf_input_source_changed()
+    }
+}
+
+/// ONF: goes on with a drag that started on the remote screen, using the
+/// placeholder file that the remote's copied files put on the pasteboard.
+/// Finder copies the placeholder, and paste_observer.rs then fetches the files.
+final class OnfFileDrag: NSObject, NSDraggingSource {
+    static let shared = OnfFileDrag()
+    private var timer: Timer?
+
+    func begin(from view: NSView) {
+        timer?.invalidate()
+        let pasteboard = NSPasteboard.general
+        let before = pasteboard.changeCount
+        let deadline = Date().addingTimeInterval(3)
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+            guard let self = self, NSEvent.pressedMouseButtons & 1 == 1, Date() < deadline else {
+                timer.invalidate()
+                return
+            }
+            guard pasteboard.changeCount != before,
+                  let text = pasteboard.string(forType: .fileURL),
+                  let name = URL(string: text)?.lastPathComponent,
+                  name.hasPrefix(".rustdesk_") else {
+                return
+            }
+            timer.invalidate()
+            self.drag(URL(fileURLWithPath: "/tmp/" + name), from: view)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func drag(_ url: URL, from view: NSView) {
+        guard let window = view.window else { return }
+        let point = window.mouseLocationOutsideOfEventStream
+        func mouse(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0)
+        }
+        guard let up = mouse(.leftMouseUp), let dragged = mouse(.leftMouseDragged) else { return }
+        // The drag swallows the real mouse-up, which would leave the remote button down.
+        view.mouseUp(with: up)
+        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let origin = view.convert(point, from: nil)
+        item.setDraggingFrame(
+            NSRect(x: origin.x - 24, y: origin.y - 24, width: 48, height: 48),
+            contents: NSImage(named: NSImage.multipleDocumentsName))
+        view.beginDraggingSession(with: [item], event: dragged, source: self)
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
+    }
+}
+
 class MainFlutterWindow: NSWindow {
     private static let fullscreenWorkAreaSizes = NSMapTable<NSWindow, NSValue>(
         keyOptions: [.weakMemory, .objectPointerPersonality],
@@ -57,6 +157,7 @@ class MainFlutterWindow: NSWindow {
 
     override func awakeFromNib() {
         rustdesk_core_main();
+        OnfInputSource.shared.start()
         _ = MainFlutterWindow.fullscreenObserver
         let flutterViewController = FlutterViewController.init()
         let windowFrame = self.frame
@@ -307,6 +408,17 @@ class MainFlutterWindow: NSWindow {
                         break
                     }
                     result([Double(size.width), Double(size.height)])
+
+                case "onfDragOut":
+                    if let view = registrar.view {
+                        OnfFileDrag.shared.begin(from: view)
+                    }
+                    result(nil)
+
+                case "onfCopyFiles":
+                    let urls = (call.arguments as? [String] ?? []).map { NSURL(fileURLWithPath: $0) }
+                    NSPasteboard.general.clearContents()
+                    result(NSPasteboard.general.writeObjects(urls))
 
                 default:
                     result(FlutterMethodNotImplemented)

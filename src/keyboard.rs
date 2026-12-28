@@ -36,6 +36,11 @@ const OS_LOWER_ANDROID: &str = "android";
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 static KEYBOARD_HOOKED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(target_os = "macos")]
+pub fn is_keyboard_hooked() -> bool {
+    KEYBOARD_HOOKED.load(Ordering::SeqCst)
+}
+
 // Track key down state for relative mouse mode exit shortcut.
 // macOS: Cmd+G (track G key)
 // Windows/Linux: Ctrl+Alt (track whichever modifier was pressed last)
@@ -385,8 +390,14 @@ pub mod client {
             return;
         }
         let peer = get_peer_platform().to_lowercase();
-        for key_event in event_to_key_events(peer, &event, keyboard_mode, lock_modes) {
-            send_key_event(&key_event);
+        #[cfg(target_os = "macos")]
+        let events = crate::onf::map_keys(&peer, event);
+        #[cfg(not(target_os = "macos"))]
+        let events = [event.clone()];
+        for event in &events {
+            for key_event in event_to_key_events(peer.clone(), event, keyboard_mode, lock_modes) {
+                send_key_event(&key_event);
+            }
         }
     }
 
@@ -420,8 +431,14 @@ pub mod client {
             return;
         }
         let peer = session.peer_platform().to_lowercase();
-        for key_event in event_to_key_events(peer, &event, keyboard_mode, lock_modes) {
-            session.send_key_event(&key_event);
+        #[cfg(target_os = "macos")]
+        let events = crate::onf::map_keys(&peer, event);
+        #[cfg(not(target_os = "macos"))]
+        let events = [event.clone()];
+        for event in &events {
+            for key_event in event_to_key_events(peer.clone(), event, keyboard_mode, lock_modes) {
+                session.send_key_event(&key_event);
+            }
         }
     }
 

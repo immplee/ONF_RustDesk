@@ -1828,8 +1828,61 @@ class InputModel {
     return dt >= 0 && dt < kTouchAfterMouseWindowMs;
   }
 
+  bool _draggedOut = false;
+
+  /// ONF: a file dragged out of the window goes on as a Mac drag.
+  void _checkDragOut(PointerMoveEvent e) {
+    if (!isMacOS ||
+        _draggedOut ||
+        e.buttons != kPrimaryMouseButton ||
+        peerPlatform != kPeerPlatformWindows) {
+      return;
+    }
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final window = Offset.zero & (view.physicalSize / view.devicePixelRatio);
+    if (window.contains(e.position)) return;
+    _draggedOut = true;
+    kMacOSPermChannel.invokeMethod('onfDragOut');
+    bind.sessionSendMouse(
+        sessionId: sessionId, msg: json.encode({'type': 'drag_out'}));
+  }
+
+  /// ONF: pastes files dropped from Finder where they were dropped.
+  Future<void> dropFiles(List<String> paths, Offset position) async {
+    if (isViewOnly ||
+        isViewCamera ||
+        !keyboardPerm ||
+        peerPlatform != kPeerPlatformWindows ||
+        paths.isEmpty) {
+      return;
+    }
+    await kMacOSPermChannel.invokeMethod('onfCopyFiles', paths);
+    // The peer has to learn about the new clipboard before it can paste.
+    await Future.delayed(const Duration(milliseconds: 800));
+    for (final type in [_kMouseEventMove, _kMouseEventDown, _kMouseEventUp]) {
+      handleMouse({
+        'type': type,
+        'buttons': type == _kMouseEventMove ? 0 : kPrimaryMouseButton,
+      }, position);
+    }
+    await Future.delayed(const Duration(milliseconds: 200));
+    // Ctrl and Command are swapped again on the way out.
+    final swapped = bind.sessionGetToggleOptionSync(
+        sessionId: sessionId, arg: 'allow_swap_key');
+    bind.sessionInputKey(
+        sessionId: sessionId,
+        name: 'VK_V',
+        down: false,
+        press: true,
+        alt: false,
+        ctrl: !swapped,
+        shift: false,
+        command: swapped);
+  }
+
   void onPointDownImage(PointerDownEvent e) {
     debugPrint("onPointDownImage ${e.kind}");
+    _draggedOut = false;
     _stopFling = true;
     if (isDesktop) _queryOtherWindowCoords = true;
     _remoteWindowCoords = [];
@@ -1916,6 +1969,7 @@ class InputModel {
         final canvasPosition = _pointerPositionForRemoteCanvas(e);
         handleMouse(_getMouseEvent(e, _kMouseEventMove), canvasPosition,
             edgeScroll: useEdgeScroll);
+        _checkDragOut(e);
       }
     }
   }

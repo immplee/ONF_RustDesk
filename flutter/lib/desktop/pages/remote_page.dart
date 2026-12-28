@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -759,7 +760,13 @@ class _RemotePageState extends State<RemotePage>
                     }
                   },
                   inputModel: _ffi.inputModel,
-                  child: getBodyForDesktop(context))),
+                  child: DropTarget(
+                    enable: isMacOS,
+                    onDragDone: (detail) => _ffi.inputModel.dropFiles(
+                        detail.files.map((f) => f.path).toList(),
+                        detail.globalPosition),
+                    child: getBodyForDesktop(context),
+                  ))),
           Stack(
             children: [
               _ffi.ffiModel.pi.isSet.isTrue &&
