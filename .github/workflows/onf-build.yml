@@ -1,0 +1,23 @@
+name: ONF build (macOS arm64 + Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [onf]
+    paths-ignore: ["docs/**", "README.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: onf-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "onf-latest"
+      onf-only: true
