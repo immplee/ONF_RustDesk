@@ -41,28 +41,47 @@ pub fn apply_defaults() {
         .insert("allow_swap_key".to_owned(), "Y".to_owned());
 }
 
-/// True while Explorer (or another app) shows a drag image, i.e. a real drag and drop is running
-/// rather than a window resize or a text selection.
+/// The window the left button last went down on, where a file drag would come from.
 #[cfg(windows)]
-pub fn is_drag_and_drop_active() -> bool {
-    use std::ptr::null_mut;
-    use winapi::um::winuser::{FindWindowExA, IsWindowVisible};
-    let mut window = null_mut();
-    loop {
-        window = unsafe {
-            FindWindowExA(
-                null_mut(),
-                window,
-                b"SysDragImage\0".as_ptr() as _,
-                null_mut(),
-            )
-        };
-        if window.is_null() {
+static PRESSED_WINDOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(windows)]
+pub fn remember_pressed_window() {
+    use winapi::um::winuser::{GetAncestor, GetCursorPos, WindowFromPoint, GA_ROOT};
+    let window = unsafe {
+        let mut point = std::mem::zeroed();
+        GetCursorPos(&mut point);
+        GetAncestor(WindowFromPoint(point), GA_ROOT)
+    };
+    PRESSED_WINDOW.store(window as usize, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// If a file is being dragged, brings the window it comes from to the front, so that the keys
+/// sent next reach that window. False means that no keys may be sent.
+#[cfg(windows)]
+pub fn raise_drag_source() -> bool {
+    use winapi::um::winuser::{
+        GetClassNameA, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+        SetForegroundWindow, GUITHREADINFO,
+    };
+    let window = PRESSED_WINDOW.load(std::sync::atomic::Ordering::SeqCst) as _;
+    unsafe {
+        let thread = GetWindowThreadProcessId(window, std::ptr::null_mut());
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as _;
+        if thread == 0 || GetGUIThreadInfo(thread, &mut info) == 0 {
             return false;
         }
-        if unsafe { IsWindowVisible(window) } != 0 {
-            return true;
+        // OLE drag and drop captures the mouse with a window of this class. Selecting text,
+        // moving a window and rubber-band selection capture it with their own window.
+        let mut class = [0u8; 32];
+        let len = GetClassNameA(info.hwndCapture, class.as_mut_ptr() as _, class.len() as _);
+        if &class[..len as usize] != b"CLIPBRDWNDCLASS" {
+            return false;
         }
+        SetForegroundWindow(window);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        GetForegroundWindow() == window
     }
 }
 

@@ -1378,6 +1378,8 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
         }
         MOUSE_TYPE_DOWN => match buttons {
             MOUSE_BUTTON_LEFT => {
+                #[cfg(windows)]
+                crate::onf::remember_pressed_window();
                 allow_err!(en.mouse_down(MouseButton::Left));
             }
             MOUSE_BUTTON_RIGHT => {
@@ -1415,7 +1417,7 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
         // Hand a file drag over to the Mac: cancel it here and copy the selection instead.
         #[cfg(windows)]
         crate::onf::MOUSE_TYPE_DRAG_OUT => {
-            if crate::onf::is_drag_and_drop_active() {
+            if crate::onf::raise_drag_source() {
                 const VK_C: u16 = 0x43;
                 en.key_click(Key::Escape);
                 // The source window only takes keys again after its drag loop ends.
