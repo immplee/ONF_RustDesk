@@ -25,9 +25,9 @@ jobs:
           Start-Process $setup '--silent-install'; Start-Sleep 35
           $exe = "$env:ProgramFiles\RustDesk\rustdesk.exe"
           "installed: $(Test-Path $exe)  service: $((Get-Service RustDesk -ErrorAction SilentlyContinue).Status)"
-          function Cli { $p = Start-Process $exe $args -PassThru -Wait -NoNewWindow -RedirectStandardOutput out.txt; (Get-Content out.txt -Raw) }
-          Cli '--option' 'allow-auto-update' 'Y' | Out-Null; Start-Sleep 2
-          "allow-auto-update after setting Y: [$((Cli '--option' 'allow-auto-update'))]"
+          function RunApp { $p = Start-Process $exe $args -PassThru -Wait -NoNewWindow -RedirectStandardOutput out.txt; (Get-Content out.txt -Raw) }
+          RunApp '--option' 'allow-auto-update' 'Y' | Out-Null; Start-Sleep 2
+          "allow-auto-update after setting Y: [$((RunApp '--option' 'allow-auto-update'))]"
           Start-Process $exe; Start-Sleep 12; Shot '2-installed'
           Start-Process $exe '--connect 123456789'; Start-Sleep 12; Shot '3-connect-out'
           Get-ChildItem "$env:APPDATA\RustDesk\log" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern 'panic|incoming only|Incoming only' | Select-Object -First 10
