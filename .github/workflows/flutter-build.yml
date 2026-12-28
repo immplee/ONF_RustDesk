@@ -1221,6 +1221,17 @@ jobs:
           # Opt-in, and its macOS tests run nowhere else.
           cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
+      - name: Ad-hoc sign the app
+        # ONF: build.py adds `service` after Xcode signs, which breaks the seal, and there is no
+        # certificate to sign again with. Without a team, library validation refuses our own frameworks.
+        if: ${{ inputs.onf-only }}
+        run: |
+          APP=./flutter/build/macos/Build/Products/Release/RustDesk.app
+          cp flutter/macos/Runner/Release.entitlements adhoc.entitlements
+          plutil -insert 'com\.apple\.security\.cs\.disable-library-validation' -bool true adhoc.entitlements
+          bash ./.github/scripts/sign-macos-app.sh "$APP" - adhoc.entitlements
+          [ "$("$APP/Contents/MacOS/RustDesk" --version)" = "$VERSION" ]
+
       - name: create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
